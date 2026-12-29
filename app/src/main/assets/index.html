@@ -1,0 +1,51 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>body{margin:0;background:#171a2b;color:#eee;font:14px sans-serif}#top{position:sticky;top:0;background:#171a2b;padding:6px}
+button{background:#4a54a8;color:#fff;border:0;border-radius:8px;padding:9px;margin:2px}canvas{width:100%}
+.r{border-bottom:1px solid #333;padding:6px}#msg{color:#ffb4a0;min-height:18px}</style>
+<div id="top"></div><canvas id="map"></canvas><div id="msg"></div><div id="body"></div>
+<script>
+const L=JSON.parse(Game.init()),Q=id=>document.getElementById(id);let S,tab='Müşteri',sel=null,acts=[],prev='';
+const t=(k,a={})=>(L[k]||k).replace(/\{(\w+)\}/g,(m,n)=>n in a?(n.endsWith('_cents')?tl(a[n]):String(a[n])[0]=='@'?t(a[n].slice(1)):a[n]):m);
+const tl=c=>(c/100).toLocaleString('tr-TR')+' ₺';
+const esc=s=>String(s).replace(/</g,'&lt;');
+function run(c,a={}){const r=JSON.parse(Game.call(c,JSON.stringify(a)));S=r.s;if(c)Q('msg').textContent=r.e?t(r.e.key,r.e.args):'';draw()}
+const B=(label,f)=>`<button data-i="${acts.push(f)-1}">${esc(label)}</button>`;
+const C=(label,c,a)=>B(label,()=>run(c,a));
+const R=(text,btns='')=>`<div class="r">${esc(text)}<br>${btns}</div>`;
+document.addEventListener('click',e=>{const i=e.target.dataset.i;if(i!=null){acts[i]();prev='';draw()}});
+const tabs={
+'Müşteri':()=>S.customers.filter(c=>c.state!='leave').map(c=>R(`${c.name} · ${t('state.'+c.state)} · 🙂${c.mood}${c.order?' · '+t('snack.'+c.order):''}`,
+ (['queue','wait'].includes(c.state)?B(sel?.guest==c.id?'Bilgisayar seç ↑':'Oturt',()=>sel={guest:c.id})+C('Gönder','dismiss',{customer:c.id}):'')+
+ (c.order&&!c.served?C('Servis et','order',{kind:'serve',target:c.id}):'')+C('İkram','treat',{customer:c.id}))).join('')||R('Henüz müşteri yok'),
+'İşler':()=>S.thieves.map(x=>R('Hırsız!',C('Vur','hit_thief',{thief:x.id}))).join('')+
+ S.dirt.map(d=>R('Kir',C('Temizle','order',{kind:'clean',target:d.id}))).join('')+
+ S.items.filter(i=>i.repair_cents).map(i=>R(t('item.'+i.item),C('Onar '+tl(i.repair_cents),'order',{kind:'repair',target:i.id}))).join('')+
+ S.menu.filter(m=>m.needed).map(m=>R(`${t('snack.'+m.id)} ×${m.needed}`,S.items.filter(i=>i.item==m.machine).slice(0,1).map(i=>C('Hazırla','make',{machine:i.id,snack:m.id})).join(''))).join('')+R(`Tepsi: ${S.tray.length}/${S.tray_limit}`,C('Boşalt','empty_tray',{})),
+'Personel':()=>C('İlan ver '+tl(S.ad_cents),'post_ad',{})+S.staff.filter(s=>s.hired||s.applied).map(s=>R(`${s.name} · ${t('role.'+s.role)} · ★${s.skill} · ${tl(s.daily_wage_cents)}/gün`,
+ s.hired?C('Eğit '+tl(s.training_cents||0),'train',{staff:s.id})+C('Kov','fire',{staff:s.id}):C('İşe al','hire',{staff:s.id}))).join(''),
+'Mağaza':()=>(S.room.next?C('Salonu büyüt '+tl(S.room.next.price_cents),'expand',{}):'')+S.catalog.filter(i=>!i.locked).map(i=>R(`${t('item.'+i.id)} · ${tl(i.price_cents)} · sende ${i.owned}`,
+ B(sel?.buy==i.id?'Haritaya dokun ↑':'Yerleştir',()=>sel={buy:i.id,rot:0})+B('Döndür',()=>sel={buy:i.id,rot:((sel?.rot||0)+1)%4}))).join(''),
+'Finans':()=>S.offers.map(o=>R(t('offer.'+o.id),C(o.active?'Kapat':'Aç','set_offer',{offer:o.id,active:!o.active}))).join('')+
+ S.sponsors.filter(s=>!s.locked).map(s=>R(s.name+' · '+tl(s.daily_payout_cents)+'/gün',s.days_left!=null?C('Bitir','end_sponsor',{}):C('Kabul et','accept_sponsor',{sponsor:s.id}))).join('')+
+ S.loans.filter(l=>!l.locked).map(l=>R(t('loan.'+l.id),l.debt?C('Öde','repay_loan',{loan:l.id}):C('Al '+tl(l.limit_cents),'take_loan',{loan:l.id,amount_cents:l.limit_cents}))).join('')+
+ S.market.map(m=>R(`${t('asset.'+m.id)} ${tl(m.price_cents)} · sende ${tl(m.worth_cents)}`,C('100 ₺ al','buy_asset',{asset:m.id,amount_cents:10000})+(m.units?C('Sat','sell_asset',{asset:m.id,percent:100}):''))).join('')};
+function draw(){
+ const k=JSON.stringify([S,sel,tab]);if(k==prev)return;prev=k;acts=[];let h='',top='';
+ if(S.phase=='menu'){h=(S.saved?C('Devam et','continue_game',{}):'')+C('Yeni oyun','new_game',{cafe_name:'Kafem',sandbox:false})+C('Serbest mod','new_game',{cafe_name:'Kafem',sandbox:true})}
+ else{top=`<b>${tl(S.cash_cents)}</b> · Gün ${S.day} · ${String(S.clock_minutes/60%24|0).padStart(2,'0')}:${String(S.clock_minutes%60|0).padStart(2,'0')} · ★${S.reputation.toFixed(1)}<br>`;
+  if(S.story){const p='story.'+S.story.id;h=R(t(p)+': '+t(p+'.text'),S.story.choices.map(c=>C(t(p+'.'+c.id),'choose',{choice:c.id})).join(''))}
+  else if(S.phase=='day_summary')h=R('Gün bitti',C('Sonraki gün','next_day',{}))+S.today.map(x=>R(x.category+': '+tl(x.amount_cents))).join('');
+  else if(S.phase!='open')h=R('Oyun bitti',C('Menü','quit_to_menu',{}));
+  else{top+=C(S.paused?'▶':'⏸','set_paused',{paused:!S.paused})+C(S.speed==1?'x3':'x1','set_speed',{speed:S.speed==1?3:1})+C('Günü kapat','end_day',{})+C('Kaydet','save_game',{});
+   h=Object.keys(tabs).map(n=>B(n,()=>tab=n)).join('')+tabs[tab]()}}
+ Q('top').innerHTML=top;Q('body').innerHTML=h;map()}
+function map(){const c=Q('map'),w=S.room.width,H=S.room.height,z=40;c.width=w*z;c.height=H*z;c.style.display=S.phase=='open'?'':'none';
+ const g=c.getContext('2d');g.fillStyle=S.room.style.floor_color;g.fillRect(0,0,c.width,c.height);g.textAlign='center';g.textBaseline='middle';
+ const d=(x,y,s,col)=>{if(col){g.fillStyle=col;g.fillRect(x*z+2,y*z+2,z-4,z-4)}g.fillStyle='#fff';g.font='22px sans-serif';g.fillText(s,(x+.5)*z,(y+.5)*z)};
+ S.items.forEach(i=>d(i.x,i.y,i.broken?'⚠':i.item.startsWith('pc')?'🖥':t('item.'+i.item).slice(0,2),'#39406e'));
+ S.dirt.forEach(q=>d(q.x,q.y,'💩'));S.customers.forEach(q=>d(q.x,q.y,'🙂'));S.workers.forEach(q=>d(q.x,q.y,q.id=='owner'?'😎':'🧑‍🔧'));S.thieves.forEach(q=>d(q.x,q.y,'🦹'))}
+Q('map').onclick=e=>{const r=e.target.getBoundingClientRect(),x=Math.floor((e.clientX-r.left)/r.width*S.room.width),y=Math.floor((e.clientY-r.top)/r.height*S.room.height);
+ const it=S.items.find(i=>i.x==x&&i.y==y);
+ if(sel?.buy)run('place',{item:sel.buy,x,y,rot:sel.rot});else if(sel?.guest&&it)run('seat',{customer:sel.guest,station:it.id});else run('walk',{x,y});sel=null};
+run('');setInterval(()=>run(''),300);
+  </script>
